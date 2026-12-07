@@ -5,7 +5,7 @@ import Testing
 @Suite("About page information")
 struct AppAboutInfoTests {
     @Test func websiteIsTheRepositoryPagesAddress() throws {
-        let url = try #require(AppAboutInfo.pagesURL(for: "Wow-CaiCai/Coda"))
+        let url = try #require(AppAboutInfo.pagesURL(for: "meizijiu-18/yinfu"))
         #expect(url.absoluteString == "https://wow-caicai.github.io/Coda/")
         #expect(AppAboutInfo.displayAddress(url) == "wow-caicai.github.io/Coda")
         #expect(AppAboutInfo.pagesURL(for: "invalid") == nil)
