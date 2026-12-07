@@ -1,0 +1,81 @@
+# Build an unsigned iOS IPA on demand (no tag / no release).
+#
+# Purpose: one-click build of the current branch — e.g. to test the
+# Apple Music-style collapsing bottom bar — without cutting a release.
+# It mirrors the "Build unsigned iOS IPA" step of release.yml exactly
+# (same workspace, scheme, unsigned flags, version stamping), then
+# uploads the IPA as a downloadable artifact instead of publishing
+# a GitHub Release.
+#
+# How to run:
+#   1. Push the branch containing the change to GitHub.
+#   2. GitHub repo → Actions → "Build iOS IPA (unsigned)" → Run workflow.
+#   3. Optionally set `version` (default 0.1.6-beta1); the build number
+#      is the commit count, same as release.yml.
+#   4. When the run finishes, download the IPA from the run's Artifacts
+#      section (kept 14 days). It is UNSIGNED: install it with AltStore
+#      or SideStore, which signs it with your own Apple ID.
+#
+# No signing secrets are needed or used. CarPlay stays off (the default
+# configuration, same as CI and release.yml).
+name: Build iOS IPA (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp on the IPA (MARKETING_VERSION)"
+        required: false
+        default: "0.1.6-beta1"
+        type: string
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  APP_NAME: Coda
+  # Pinned toolchain: keep in step with ci.yml and release.yml.
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: build number = commit count
+
+      - name: Check pinned Xcode
+        run: |
+          [ -d "$DEVELOPER_DIR" ] || { echo "Pinned Xcode not on this runner: $DEVELOPER_DIR" >&2; exit 1; }
+          xcodebuild -version
+          swift --version
+
+      - name: Derive version
+        run: |
+          echo "VERSION=${{ inputs.version }}" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+
+      - name: Build unsigned iOS IPA
+        run: |
+          xcodebuild -workspace ios/CodaIOS.xcworkspace -scheme CodaIOS \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build
+          APP="$RUNNER_TEMP/ios-dd/Build/Products/Release-iphoneos/CodaIOS.app"
+          mkdir -p "$RUNNER_TEMP/payload/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/payload/Payload/"
+          mkdir -p dist
+          (cd "$RUNNER_TEMP/payload" && zip -qry "$GITHUB_WORKSPACE/dist/$APP_NAME-iOS-$VERSION.ipa" Payload)
+          ls -la dist/
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coda-iOS-${{ inputs.version }}
+          path: dist/Coda-iOS-${{ inputs.version }}.ipa
+          if-no-files-found: error
+          retention-days: 14

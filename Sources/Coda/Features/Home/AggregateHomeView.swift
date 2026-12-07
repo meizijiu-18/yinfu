@@ -46,6 +46,7 @@ struct AggregateHomeView: View {
             .appTabRootTitleLift(pageTopPadding: phoneLayout.contentInset - 8)
             .padding(.bottom, phoneLayout.contentInset - 8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .bottomChromeScrollTracking()
         }
         .environment(\.denseTrackRows, true)
         .background(Theme.LikedMusic.background(colorScheme))

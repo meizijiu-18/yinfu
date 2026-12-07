@@ -259,6 +259,7 @@ struct TrackListScrollView<Header: View, Rows: View, Footer: View>: View {
                 if !trackIDs.isEmpty { rows(.stack) }
                 footer()
             }
+            .bottomChromeScrollTracking()
         }
     }
 }

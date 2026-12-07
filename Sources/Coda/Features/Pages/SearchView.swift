@@ -492,6 +492,7 @@ struct SearchView: View {
             }
             .appTabRootTitleLift()
             .frame(maxWidth: .infinity, alignment: .leading)
+            .bottomChromeScrollTracking()
         }
     }
 
@@ -608,6 +609,7 @@ struct SearchKindView: View {
             }
             .padding(.top, Theme.Layout.contentInset)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .bottomChromeScrollTracking()
         }
         .navigationTitle(LocalizedStringKey(route.kind.rawValue))
     }

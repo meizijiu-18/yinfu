@@ -157,6 +157,9 @@ enum Theme {
             static let barSpacing: CGFloat = 8
             /// Bottom padding under the tab bar.
             static let bottomMargin: CGFloat = 6
+            /// 标签栏收起时下移的距离：自身高度 + 底部边距，刚好完全滑出屏幕
+            ///（配合 opacity 淡出，阴影也不会残留）。
+            static let tabBarHideOffset: CGFloat = tabBarHeight + bottomMargin  // 70
             /// Breathing margin ensuring content clears above the floating bars.
             static let extraPadding: CGFloat = 12
 
