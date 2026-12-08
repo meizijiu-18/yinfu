@@ -141,6 +141,7 @@ final class SettingsManager: ObservableObject {
         static let keepNowPlayingAwake = "settings.keepNowPlayingAwake"
         static let mixWithOtherApps = "settings.mixWithOtherApps"
         static let shakeToRotate = "settings.shakeToRotate"
+        static let safariBottomBar = "settings.safariBottomBarEnabled"
         #endif
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
         static let mainWindowAmbientBackground = "settings.showMainWindowAmbientBackground"
@@ -324,6 +325,14 @@ final class SettingsManager: ObservableObject {
     @Published var shakeToRotate: Bool {
         didSet { UserDefaults.standard.set(shakeToRotate, forKey: Keys.shakeToRotate) }
     }
+
+    /// Safari-style compact bottom bar in portrait: a small pill with 推荐,
+    /// the mini player, and 音乐库. Off restores the original bottom bar —
+    /// the native tab bar with scroll-collapse on iOS 26, the legacy
+    /// floating bar on iOS 16–25. On by default.
+    @Published var safariBottomBarEnabled: Bool {
+        didSet { UserDefaults.standard.set(safariBottomBarEnabled, forKey: Keys.safariBottomBar) }
+    }
     #endif
 
     /// Lock the desktop-lyrics capsule to the horizontal centre of the screen
@@ -396,6 +405,7 @@ final class SettingsManager: ObservableObject {
         keepNowPlayingAwake = defaults.bool(forKey: Keys.keepNowPlayingAwake)
         mixWithOtherApps = defaults.bool(forKey: Keys.mixWithOtherApps)
         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
+        safariBottomBarEnabled = defaults.object(forKey: Keys.safariBottomBar) as? Bool ?? true
         #endif
         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
         defaults.set(false, forKey: Keys.mainWindowAmbientBackground)

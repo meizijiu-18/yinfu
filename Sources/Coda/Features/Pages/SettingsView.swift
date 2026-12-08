@@ -91,6 +91,16 @@ struct SettingsView: View {
                         }
                         .accessibilityLabel("摇一摇切换横竖屏")
                         .accessibilityHint("开启系统竖排方向锁定时也可切换")
+                        Toggle(isOn: $settings.safariBottomBarEnabled) {
+                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                                Text("Safari 风格底栏")
+                                Text("竖屏时底栏收成小胶囊，左推荐、右音乐库，中间上划进探索；关闭恢复原版底栏")
+                                    .font(Theme.Typography.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityLabel("Safari 风格底栏")
+                        .accessibilityHint("竖屏时底栏收成小胶囊，左推荐、右音乐库，中间上划进探索；关闭恢复原版底栏")
                     }
                 }
                 #endif

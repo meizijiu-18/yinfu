@@ -442,6 +442,10 @@ final class PlayerChromeState: ObservableObject {
 /// floating player bar.
 struct PlayerClearanceSpacer: View {
     @Environment(\.compactWindowLayout) private var compactWindowLayout
+    #if os(iOS)
+    @EnvironmentObject private var settings: SettingsManager
+    @ObservedObject private var player = PlayerChromeState.shared
+    #endif
 
     var body: some View {
         if compactWindowLayout {
@@ -452,14 +456,22 @@ struct PlayerClearanceSpacer: View {
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else if #available(iOS 26.0, *) {
             // On iOS 26+, the TabView's bottom content margin (set in
-            // `iOS26TabInterface` for the Safari-style bar) clears the bar;
-            // keep only the breathing margin.
+            // `iOS26TabInterface`) clears the bar in both modes; keep only
+            // the breathing margin.
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else {
-            // On iOS < 26, the Safari-style bar floats above content and
-            // requires explicit bottom clearance. It is a single bar, shown
-            // whether or not a track is playing.
-            Color.clear.frame(height: Theme.Layout.FloatingChrome.safariBarClearance)
+            // On iOS < 26, the bottom bar floats above content and requires
+            // explicit bottom clearance. The Safari-style bar is a single
+            // bar, shown whether or not a track is playing; the original
+            // bar needs the full chrome when a track exists, the tab bar
+            // alone when not.
+            Color.clear.frame(
+                height: settings.safariBottomBarEnabled
+                    ? Theme.Layout.FloatingChrome.safariBarClearance
+                    : (player.hasCurrentTrack
+                        ? Theme.Layout.FloatingChrome.fullChromeClearance
+                        : Theme.Layout.FloatingChrome.tabBarClearance)
+            )
         }
         #else
         Color.clear.frame(
