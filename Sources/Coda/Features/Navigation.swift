@@ -442,7 +442,6 @@ final class PlayerChromeState: ObservableObject {
 /// floating player bar.
 struct PlayerClearanceSpacer: View {
     @Environment(\.compactWindowLayout) private var compactWindowLayout
-    @ObservedObject private var player = PlayerChromeState.shared
 
     var body: some View {
         if compactWindowLayout {
@@ -452,17 +451,15 @@ struct PlayerClearanceSpacer: View {
         if UIDevice.current.userInterfaceIdiom == .pad {
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else if #available(iOS 26.0, *) {
-            // On iOS 26+, the native TabView bottom accessory automatically
-            // expands the content safe area insets; keep only the breathing margin.
+            // On iOS 26+, the TabView's bottom content margin (set in
+            // `iOS26TabInterface` for the Safari-style bar) clears the bar;
+            // keep only the breathing margin.
             Color.clear.frame(height: Theme.Layout.scrollBreathingMargin)
         } else {
-            // On iOS < 26, customTabInterface floats above content and requires
-            // explicit bottom clearance.
-            Color.clear.frame(
-                height: player.hasCurrentTrack
-                    ? Theme.Layout.FloatingChrome.fullChromeClearance
-                    : Theme.Layout.FloatingChrome.tabBarClearance
-            )
+            // On iOS < 26, the Safari-style bar floats above content and
+            // requires explicit bottom clearance. It is a single bar, shown
+            // whether or not a track is playing.
+            Color.clear.frame(height: Theme.Layout.FloatingChrome.safariBarClearance)
         }
         #else
         Color.clear.frame(

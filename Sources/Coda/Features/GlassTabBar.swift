@@ -1,5 +1,9 @@
 import SwiftUI
 
+#if os(iOS)
+import UIKit
+#endif
+
 enum IOSTab: Hashable {
     case home, search, library
 }
@@ -192,6 +196,14 @@ struct IOSMiniPlayerBar: View {
     @EnvironmentObject private var player: PlayerService
     let presentation: Presentation
 
+    /// When set, a swipe up on the bar invokes this instead of opening Now
+    /// Playing. Used by the Safari-style bottom bar to open 探索.
+    var onSwipeUp: (() -> Void)? = nil
+    /// When set, a horizontal swipe invokes this with `true` for a left swipe
+    /// (next track, matching NowPlayingArtworkSwipe) and `false` for a right
+    /// swipe (previous track). When nil, horizontal swipes do nothing.
+    var onSwipeHorizontal: ((Bool) -> Void)? = nil
+
     var body: some View {
         playerBarSurface
             .simultaneousGesture(expandGesture)
@@ -289,15 +301,35 @@ struct IOSMiniPlayerBar: View {
     private var expandGesture: some Gesture {
         DragGesture(minimumDistance: 8)
             .onEnded { value in
+                let horizontal = value.translation.width
+                let vertical = value.translation.height
+                // A mostly-horizontal swipe changes track, when the bar opts
+                // in (the Safari-style bar). Left is next, right is previous,
+                // matching NowPlayingArtworkSwipe. Thresholds mirror the
+                // expand gesture's so a deliberate flick always commits.
+                if let onSwipeHorizontal, abs(horizontal) > abs(vertical) {
+                    if horizontal < -NowPlayingPresentationMetrics.miniPlayerExpandDistance
+                        || value.predictedEndTranslation.width < -NowPlayingPresentationMetrics.miniPlayerExpandPrediction {
+                        onSwipeHorizontal(true)
+                    } else if horizontal > NowPlayingPresentationMetrics.miniPlayerExpandDistance
+                        || value.predictedEndTranslation.width > NowPlayingPresentationMetrics.miniPlayerExpandPrediction {
+                        onSwipeHorizontal(false)
+                    }
+                    return
+                }
                 #if os(iOS)
                 guard NowPlayingPresentationMetrics.shouldExpandFromMiniPlayer(
-                    translation: value.translation.height,
+                    translation: vertical,
                     predictedTranslation: value.predictedEndTranslation.height
                 ) else { return }
                 #else
-                guard value.translation.height < -24 || value.predictedEndTranslation.height < -60 else { return }
+                guard vertical < -24 || value.predictedEndTranslation.height < -60 else { return }
                 #endif
-                showNowPlaying()
+                if let onSwipeUp {
+                    onSwipeUp()
+                } else {
+                    showNowPlaying()
+                }
             }
     }
 
@@ -315,6 +347,89 @@ struct IOSMiniPlayerBar: View {
         #else
         withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
         #endif
+    }
+}
+
+/// The iPhone portrait bottom bar, styled after Safari's compact tab bar: a
+/// single small pill that stays collapsed, holding a 推荐 button on the left,
+/// the mini player in the middle, and a 音乐库 button on the right. The 探索
+/// tab has no button here; swipe up on the mini player to open it (with a
+/// haptic), and swipe left/right on it for next/previous track.
+struct SafariStyleBottomBar: View {
+    @Binding var selection: IOSTab
+    var onReselect: (IOSTab) -> Void = { _ in }
+    var transitionNamespace: Namespace.ID? = nil
+
+    @EnvironmentObject private var player: PlayerService
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Total height: the mini player it carries.
+    static let height: CGFloat = Theme.Layout.FloatingChrome.safariBarHeight
+
+    private var settle: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 0.82)
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            sideButton(tab: .home, icon: "house", title: "推荐")
+            IOSMiniPlayerBar(
+                presentation: .inlineAccessory,
+                onSwipeUp: swipeUpToExplore,
+                onSwipeHorizontal: swipeTrack
+            )
+            .nowPlayingTransitionSource(in: transitionNamespace)
+            sideButton(tab: .library, icon: NavigationSymbol.library, title: "音乐库")
+        }
+        .padding(.horizontal, 4)
+        .frame(height: Self.height)
+        .modifier(LegacyTabSurface())
+    }
+
+    private func sideButton(tab: IOSTab, icon: String, title: LocalizedStringKey) -> some View {
+        let isSelected = selection == tab
+        return Button {
+            if selection == tab { onReselect(tab) }
+            else { withAnimation(settle) { selection = tab } }
+        } label: {
+            VStack(spacing: 3) {
+                Group {
+                    if icon == NavigationSymbol.library {
+                        LibraryStackIcon().frame(width: 22, height: 22)
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: 20, weight: .semibold))
+                            .symbolVariant(.fill)
+                    }
+                }
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(isSelected
+                             ? AnyShapeStyle(Theme.accent)
+                             : AnyShapeStyle(Color.primary.opacity(0.8)))
+            .frame(width: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Swipe up on the mini player: a haptic, then open 探索.
+    private func swipeUpToExplore() {
+        guard selection != .search else { return }
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
+        withAnimation(settle) { selection = .search }
+    }
+
+    /// Swipe left for next, right for previous (same as NowPlayingArtworkSwipe).
+    private func swipeTrack(swipedLeft: Bool) {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+        if swipedLeft { player.next() } else { player.previous() }
     }
 }
 

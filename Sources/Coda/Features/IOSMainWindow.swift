@@ -1046,6 +1046,20 @@ public struct IOSMainWindow: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }
                         .ignoresSafeArea()
+                    } else {
+                        // Portrait keeps the Safari-style compact bar: a single
+                        // small pill with 推荐, the mini player, and 音乐库.
+                        // Above Cover Flow for the same reason as the
+                        // landscape bar.
+                        ZStack {
+                            Color.clear
+                            SafariStyleBottomBar(selection: tabSelection, onReselect: popToRoot,
+                                                 transitionNamespace: nowPlayingTransition)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .padding(.bottom, Theme.Layout.FloatingChrome.bottomMargin)
+                                .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
+                        }
+                        .ignoresSafeArea()
                     }
                 }
                 .overlay {
@@ -1095,23 +1109,20 @@ public struct IOSMainWindow: View {
     @available(iOS 26.0, *)
     private var iOS26TabInterface: some View {
         iOS26TabView
-            // Apple Music-style collapse on scroll down. This was `.never`:
-            // the native minimize is the system behaviour Apple Music uses,
-            // and the scroll views are already registered as the tab bar's
-            // content scroll views by SceneScrollProbe, so no extra plumbing
-            // is needed. Verify the Now Playing zoom still grows out of the
-            // mini player (see CODA_BUILD.md) before shipping.
-            .tabBarMinimizeBehavior(.onScrollDown)
-            // Turned, the tab bar gives way to `LandscapeChromeBar`. Neither is done with
+            // The native tab bar is replaced by custom bars in both
+            // orientations (Safari-style bar in portrait, LandscapeChromeBar
+            // when turned), so it stays hidden and the bottom accessory stays
+            // off: the custom bars carry the mini player. Neither is done with
             // modifiers on the tabs themselves (`.toolbar(_:for: .tabBar)`,
             // `.safeAreaInset`): with those in place the bar's bottom accessory stopped
             // being found as the Now Playing zoom source, so the player grew out of, and
-            // shrank back into, the middle of the screen.
-            .contentMargins(.bottom, isPhoneLandscape ? LandscapeChromeBar.height : 0)
-            .background(NativeTabBarVisibility(hidesBar: isPhoneLandscape))
+            // shrank back into, the middle of the screen. The Safari bar is
+            // always compact, so there is no scroll-collapse to minimise.
+            .contentMargins(.bottom, isPhoneLandscape ? LandscapeChromeBar.height : SafariStyleBottomBar.height)
+            .background(NativeTabBarVisibility(hidesBar: true))
             .modifier(MiniPlayerAccessoryModifier(
                 transitionNamespace: nowPlayingTransition,
-                isEnabled: !isPhoneLandscape
+                isEnabled: false
             ))
     }
 
@@ -1148,56 +1159,19 @@ public struct IOSMainWindow: View {
     #endif
 
     private var customTabInterface: some View {
-        ZStack(alignment: .bottom) {
-            GeometryReader { proxy in
-                // Far enough that a page pushed aside shows nothing, safe areas included.
-                let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
-                ZStack {
-                    page(.home, width: width) { tabStack(.home) { HomeView() } }
-                    page(.search, width: width) { tabStack(.search) { SearchView(query: "").id(account.sessionRevision) } }
-                    page(.library, width: width) { tabStack(.library) { LibraryView(showLogin: $showLogin) } }
-                }
-            }
-            // Changes made under Cover Flow's own row push follow at once.
-            .onChange(of: selectedTab) {
-                pagerTab = $0
-                // Switching tabs always restores the tab bar, so a new tab
-                // never opens with it still hidden.
-                bottomChromeVisibility.reset()
-            }
-
-            if !isPhoneLandscape {
-                legacyBottomBar
-                    .padding(.bottom, 6)
+        GeometryReader { proxy in
+            // Far enough that a page pushed aside shows nothing, safe areas included.
+            let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+            ZStack {
+                page(.home, width: width) { tabStack(.home) { HomeView() } }
+                page(.search, width: width) { tabStack(.search) { SearchView(query: "").id(account.sessionRevision) } }
+                page(.library, width: width) { tabStack(.library) { LibraryView(showLogin: $showLogin) } }
             }
         }
-    }
-
-    /// The mini player sits above a tab bar that collapses on scroll down
-    /// (iOS 16–25 custom path) and returns on scroll up, like Apple Music.
-    /// On iOS 26 the native TabView minimizes instead (see `iOS26TabInterface`).
-    private var legacyBottomBar: some View {
-        VStack(spacing: Theme.Layout.FloatingChrome.barSpacing) {
-            IOSMiniPlayerBar(presentation: .legacyOverlay)
-                .frame(height: Theme.Layout.FloatingChrome.miniPlayerHeight)
-                .nowPlayingTransitionSource(in: nowPlayingTransition)
-
-            GlassTabBar(items: IOSTab.barItems, selection: tabSelection, onReselect: popToRoot)
-                .frame(height: Theme.Layout.FloatingChrome.tabBarHeight)
-                // Scrolling down collapses only the tab bar: it slides out of
-                // view and fades, and stops receiving taps and VoiceOver
-                // focus. The mini player stays put so playback is always
-                // reachable (matching Apple Music on iOS 26). The collapse /
-                // restore animation is driven by
-                // BottomChromeVisibility.apply's withAnimation(AppAnimation.spring);
-                // do not add another .animation modifier here.
-                .offset(y: bottomChromeVisibility.isCollapsed
-                        ? Theme.Layout.FloatingChrome.tabBarHideOffset : 0)
-                .opacity(bottomChromeVisibility.isCollapsed ? 0 : 1)
-                .allowsHitTesting(!bottomChromeVisibility.isCollapsed)
-                .accessibilityHidden(bottomChromeVisibility.isCollapsed)
+        // Changes made under Cover Flow's own row push follow at once.
+        .onChange(of: selectedTab) {
+            pagerTab = $0
         }
-        .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
     }
 
     /// With the title bar hidden in landscape, pages below the root still need a way back.
@@ -1682,7 +1656,8 @@ private struct NativeTabBarVisibility: UIViewRepresentable {
 @available(iOS 26.0, *)
 private struct MiniPlayerAccessoryModifier: ViewModifier {
     let transitionNamespace: Namespace.ID
-    /// Off while the phone is turned: `LandscapeChromeBar` carries the mini player.
+    /// Off: the custom bars carry the mini player (`SafariStyleBottomBar` in
+    /// portrait, `LandscapeChromeBar` when turned).
     let isEnabled: Bool
 
     /// Always attached so the TabView keeps its identity: adding the

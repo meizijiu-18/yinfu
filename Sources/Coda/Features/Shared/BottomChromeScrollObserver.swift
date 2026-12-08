@@ -20,8 +20,9 @@ enum BottomChromeScrollDirection {
 /// 经 EnvironmentKey 下发给各 tab 页的滚动观察器。
 /// 只做一件事：把滚动方向翻译成“收起 / 恢复”，值不变时不触发动画。
 ///
-/// 只用于 iOS 16–25 的自定义标签栏路径（`customTabInterface` 里的
-/// `legacyBottomBar`）；iOS 26 走原生 `TabView.tabBarMinimizeBehavior(.onScrollDown)`。
+/// 注意：竖屏底栏已改为常驻的 Safari 风格小胶囊（`SafariStyleBottomBar`），
+/// 不再随滚动收起，`isCollapsed` 目前没有读取方；滚动观察器仍在上报方向，
+/// 保留此状态以备后用。
 final class BottomChromeVisibility: ObservableObject {
     @Published private(set) var isCollapsed = false
 

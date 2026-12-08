@@ -152,6 +152,13 @@ enum Theme {
             static let tabBarHeight: CGFloat = 64
             /// Total height of legacy mini player bar: 44pt button + 2 * 4pt vertical padding.
             static let miniPlayerHeight: CGFloat = 52
+            /// Total height of the Safari-style compact bottom bar (portrait
+            /// iPhone): a single pill carrying the mini player.
+            static let safariBarHeight: CGFloat = miniPlayerHeight
+            /// Clearance needed when the Safari-style bar is shown (single bar).
+            static var safariBarClearance: CGFloat {
+                safariBarHeight + bottomMargin + extraPadding
+            }
             static let horizontalMargin: CGFloat = 12
             /// Spacing between mini player and tab bar in customTabInterface.
             static let barSpacing: CGFloat = 8
