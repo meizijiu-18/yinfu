@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var showsDisclaimer = false
     @StateObject private var customSourcesPresentation = CustomSourcesPresentation()
     @StateObject private var fileImporter = FilePicker()
+    @State private var showSafariBarConfirm = false
     #if os(iOS)
     /// Edit mode for the whole Form; only the custom-source section turns it on, to reorder.
     @State private var editMode: EditMode = .inactive
@@ -40,6 +41,22 @@ struct SettingsView: View {
         }
         .modifier(MusicAccountsPresenter(presentation: accountsPresentation))
         .modifier(CustomSourcesPresenter(presentation: customSourcesPresentation))
+    }
+
+    /// Bottom bar style picker binding: switching to the Safari style asks
+    /// for confirmation first (the alert explains the swipe-up gesture);
+    /// the other styles apply immediately.
+    private var bottomBarStyleBinding: Binding<BottomBarStyle> {
+        Binding(
+            get: { settings.bottomBarStyle },
+            set: { newStyle in
+                if newStyle == .safari, settings.bottomBarStyle != .safari {
+                    showSafariBarConfirm = true
+                } else {
+                    settings.bottomBarStyle = newStyle
+                }
+            }
+        )
     }
 
     private var settingsForm: some View {
@@ -91,16 +108,24 @@ struct SettingsView: View {
                         }
                         .accessibilityLabel("摇一摇切换横竖屏")
                         .accessibilityHint("开启系统竖排方向锁定时也可切换")
-                        Toggle(isOn: $settings.safariBottomBarEnabled) {
-                            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
-                                Text("Safari 风格底栏")
-                                Text("竖屏时底栏收成小胶囊，左推荐、右音乐库，中间上划进探索；关闭恢复原版底栏")
-                                    .font(Theme.Typography.caption)
-                                    .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                            Text("底栏样式")
+                            Picker("底栏样式", selection: bottomBarStyleBinding) {
+                                ForEach(BottomBarStyle.allCases) { style in
+                                    Text(style.displayName).tag(style)
+                                }
                             }
+                            .pickerStyle(.segmented)
+                            Text("Safari 风格：竖屏底栏收成小胶囊，左推荐、右音乐库，中间上划进探索")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(.secondary)
                         }
-                        .accessibilityLabel("Safari 风格底栏")
-                        .accessibilityHint("竖屏时底栏收成小胶囊，左推荐、右音乐库，中间上划进探索；关闭恢复原版底栏")
+                        .alert("Safari 风格底栏", isPresented: $showSafariBarConfirm) {
+                            Button("确认开启") { settings.bottomBarStyle = .safari }
+                            Button("取消", role: .cancel) {}
+                        } message: {
+                            Text("向上滑动播放胶囊进入探索页")
+                        }
                     }
                 }
                 #endif

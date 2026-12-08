@@ -462,11 +462,11 @@ struct PlayerClearanceSpacer: View {
         } else {
             // On iOS < 26, the bottom bar floats above content and requires
             // explicit bottom clearance. The Safari-style bar is a single
-            // bar, shown whether or not a track is playing; the original
-            // bar needs the full chrome when a track exists, the tab bar
+            // bar, shown whether or not a track is playing; the other
+            // styles need the full chrome when a track exists, the tab bar
             // alone when not.
             Color.clear.frame(
-                height: settings.safariBottomBarEnabled
+                height: settings.bottomBarStyle == .safari
                     ? Theme.Layout.FloatingChrome.safariBarClearance
                     : (player.hasCurrentTrack
                         ? Theme.Layout.FloatingChrome.fullChromeClearance

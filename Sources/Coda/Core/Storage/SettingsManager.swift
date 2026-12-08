@@ -89,6 +89,27 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
+/// iPhone portrait bottom bar style.
+enum BottomBarStyle: String, CaseIterable, Identifiable {
+    /// Coda's original: the bottom bar stays put and never collapses.
+    case original
+    /// The 0.1.6-beta1 behaviour: the native tab bar minimises on scroll
+    /// down on iOS 26, the legacy floating bar collapses on iOS 16–25.
+    case scrollCollapse
+    /// Safari-style compact capsule: 推荐 / mini player / 音乐库.
+    case safari
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .original: return String(localized: "原始版本")
+        case .scrollCollapse: return String(localized: "滚动收缩")
+        case .safari: return String(localized: "Safari 风格")
+        }
+    }
+}
+
 /// What to show above Japanese lyrics.
 enum LyricsAnnotation: String, CaseIterable, Identifiable {
     case off
@@ -141,7 +162,7 @@ final class SettingsManager: ObservableObject {
         static let keepNowPlayingAwake = "settings.keepNowPlayingAwake"
         static let mixWithOtherApps = "settings.mixWithOtherApps"
         static let shakeToRotate = "settings.shakeToRotate"
-        static let safariBottomBar = "settings.safariBottomBarEnabled"
+        static let bottomBarStyle = "settings.bottomBarStyle"
         #endif
         static let desktopLyricsCentered = "settings.desktopLyricsCentered"
         static let mainWindowAmbientBackground = "settings.showMainWindowAmbientBackground"
@@ -326,12 +347,10 @@ final class SettingsManager: ObservableObject {
         didSet { UserDefaults.standard.set(shakeToRotate, forKey: Keys.shakeToRotate) }
     }
 
-    /// Safari-style compact bottom bar in portrait: a small pill with 推荐,
-    /// the mini player, and 音乐库. Off restores the original bottom bar —
-    /// the native tab bar with scroll-collapse on iOS 26, the legacy
-    /// floating bar on iOS 16–25. On by default.
-    @Published var safariBottomBarEnabled: Bool {
-        didSet { UserDefaults.standard.set(safariBottomBarEnabled, forKey: Keys.safariBottomBar) }
+    /// iPhone portrait bottom bar style: Coda's original, the scroll-collapse
+    /// behaviour, or the Safari-style compact capsule. Safari by default.
+    @Published var bottomBarStyle: BottomBarStyle {
+        didSet { UserDefaults.standard.set(bottomBarStyle.rawValue, forKey: Keys.bottomBarStyle) }
     }
     #endif
 
@@ -405,7 +424,7 @@ final class SettingsManager: ObservableObject {
         keepNowPlayingAwake = defaults.bool(forKey: Keys.keepNowPlayingAwake)
         mixWithOtherApps = defaults.bool(forKey: Keys.mixWithOtherApps)
         shakeToRotate = defaults.bool(forKey: Keys.shakeToRotate)
-        safariBottomBarEnabled = defaults.object(forKey: Keys.safariBottomBar) as? Bool ?? true
+        bottomBarStyle = defaults.string(forKey: Keys.bottomBarStyle).flatMap(BottomBarStyle.init) ?? .safari
         #endif
         desktopLyricsCentered = defaults.object(forKey: Keys.desktopLyricsCentered) as? Bool ?? false
         defaults.set(false, forKey: Keys.mainWindowAmbientBackground)

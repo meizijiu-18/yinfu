@@ -1046,13 +1046,13 @@ public struct IOSMainWindow: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         }
                         .ignoresSafeArea()
-                    } else if settings.safariBottomBarEnabled {
+                    } else if settings.bottomBarStyle == .safari {
                         // Portrait keeps the Safari-style compact bar: a single
                         // small pill with 推荐, the mini player, and 音乐库.
                         // Above Cover Flow for the same reason as the
-                        // landscape bar. When the switch is off, portrait has
+                        // landscape bar. With the other styles, portrait has
                         // no overlay bar: the tab interface itself carries
-                        // the original bottom bar (native tab bar on iOS 26,
+                        // the bottom bar (native tab bar on iOS 26,
                         // legacyBottomBar below on iOS 16–25).
                         ZStack {
                             Color.clear
@@ -1112,25 +1112,26 @@ public struct IOSMainWindow: View {
     @available(iOS 26.0, *)
     private var iOS26TabInterface: some View {
         iOS26TabView
-            // Safari-style bar on: the native tab bar is replaced by custom
-            // bars in both orientations, so it stays hidden and the bottom
-            // accessory stays off. Safari-style bar off: the native tab bar
-            // returns in portrait with Apple Music-style `.onScrollDown`
-            // minimise, and the bottom accessory carries the mini player.
+            // Safari style: the native tab bar is replaced by custom bars in
+            // both orientations, so it stays hidden and the bottom accessory
+            // stays off. Scroll-collapse: the native tab bar returns in
+            // portrait with Apple Music-style `.onScrollDown` minimise, and
+            // the bottom accessory carries the mini player. Original: the
+            // native tab bar returns and never minimises (`.never`).
             // Neither is done with modifiers on the tabs themselves
             // (`.toolbar(_:for: .tabBar)`, `.safeAreaInset`): with those in
             // place the bar's bottom accessory stopped being found as the
             // Now Playing zoom source, so the player grew out of, and shrank
             // back into, the middle of the screen.
-            .tabBarMinimizeBehavior(settings.safariBottomBarEnabled ? .never : .onScrollDown)
+            .tabBarMinimizeBehavior(settings.bottomBarStyle == .scrollCollapse ? .onScrollDown : .never)
             .contentMargins(.bottom, isPhoneLandscape ? LandscapeChromeBar.height
-                            : (settings.safariBottomBarEnabled ? SafariStyleBottomBar.height : 0))
+                            : (settings.bottomBarStyle == .safari ? SafariStyleBottomBar.height : 0))
             .background(NativeTabBarVisibility(
-                hidesBar: settings.safariBottomBarEnabled ? true : isPhoneLandscape
+                hidesBar: settings.bottomBarStyle == .safari ? true : isPhoneLandscape
             ))
             .modifier(MiniPlayerAccessoryModifier(
                 transitionNamespace: nowPlayingTransition,
-                isEnabled: settings.safariBottomBarEnabled ? false : !isPhoneLandscape
+                isEnabled: settings.bottomBarStyle == .safari ? false : !isPhoneLandscape
             ))
     }
 
@@ -1180,24 +1181,30 @@ public struct IOSMainWindow: View {
             // Changes made under Cover Flow's own row push follow at once.
             .onChange(of: selectedTab) {
                 pagerTab = $0
-                if !settings.safariBottomBarEnabled {
+                if settings.bottomBarStyle == .scrollCollapse {
                     // Switching tabs always restores the tab bar, so a new tab
                     // never opens with it still hidden.
                     bottomChromeVisibility.reset()
                 }
             }
 
-            if !isPhoneLandscape && !settings.safariBottomBarEnabled {
+            if !isPhoneLandscape && settings.bottomBarStyle != .safari {
                 legacyBottomBar
                     .padding(.bottom, 6)
             }
         }
     }
 
+    /// The legacy tab bar collapses on scroll down only in the
+    /// scroll-collapse style; the original style keeps it always visible.
+    private var isTabBarCollapsed: Bool {
+        settings.bottomBarStyle == .scrollCollapse && bottomChromeVisibility.isCollapsed
+    }
+
     /// The mini player sits above a tab bar that collapses on scroll down
     /// (iOS 16–25 custom path) and returns on scroll up, like Apple Music.
     /// On iOS 26 the native TabView minimizes instead (see `iOS26TabInterface`).
-    /// Only used when the Safari-style bar switch is off; with the switch on,
+    /// Only used when the style is not Safari; with the Safari style,
     /// portrait uses `SafariStyleBottomBar` from the overlay instead.
     private var legacyBottomBar: some View {
         VStack(spacing: Theme.Layout.FloatingChrome.barSpacing) {
@@ -1214,11 +1221,11 @@ public struct IOSMainWindow: View {
                 // restore animation is driven by
                 // BottomChromeVisibility.apply's withAnimation(AppAnimation.spring);
                 // do not add another .animation modifier here.
-                .offset(y: bottomChromeVisibility.isCollapsed
+                .offset(y: isTabBarCollapsed
                         ? Theme.Layout.FloatingChrome.tabBarHideOffset : 0)
-                .opacity(bottomChromeVisibility.isCollapsed ? 0 : 1)
-                .allowsHitTesting(!bottomChromeVisibility.isCollapsed)
-                .accessibilityHidden(bottomChromeVisibility.isCollapsed)
+                .opacity(isTabBarCollapsed ? 0 : 1)
+                .allowsHitTesting(!isTabBarCollapsed)
+                .accessibilityHidden(isTabBarCollapsed)
         }
         .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
     }
@@ -1705,10 +1712,10 @@ private struct NativeTabBarVisibility: UIViewRepresentable {
 @available(iOS 26.0, *)
 private struct MiniPlayerAccessoryModifier: ViewModifier {
     let transitionNamespace: Namespace.ID
-    /// Off when the Safari-style bar switch is on: the custom bars carry the
-    /// mini player (`SafariStyleBottomBar` in portrait, `LandscapeChromeBar`
-    /// when turned). On when the switch is off and the phone is upright:
-    /// the native tab bar's bottom accessory carries it instead.
+    /// Off when the style is Safari: the custom bars carry the mini player
+    /// (`SafariStyleBottomBar` in portrait, `LandscapeChromeBar` when
+    /// turned). On with the other styles and the phone upright: the native
+    /// tab bar's bottom accessory carries it instead.
     let isEnabled: Bool
 
     /// Always attached so the TabView keeps its identity: adding the

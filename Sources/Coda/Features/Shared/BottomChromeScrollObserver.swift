@@ -20,9 +20,9 @@ enum BottomChromeScrollDirection {
 /// 经 EnvironmentKey 下发给各 tab 页的滚动观察器。
 /// 只做一件事：把滚动方向翻译成“收起 / 恢复”，值不变时不触发动画。
 ///
-/// 注意：竖屏底栏默认是常驻的 Safari 风格小胶囊（`SafariStyleBottomBar`），
-/// 不随滚动收起；关掉设置里的 Safari 风格开关后，竖屏恢复原版底栏
-/// （`legacyBottomBar`），`isCollapsed` 由它读取，滚动收起恢复。
+/// 注意：底栏样式由设置里的三选一决定。Safari 风格是常驻的小胶囊，不随
+/// 滚动收起；滚动收缩时 `isCollapsed` 由原版底栏（`legacyBottomBar`）读取，
+/// 下划收起、上划恢复；原始版本底栏常驻不收起。
 final class BottomChromeVisibility: ObservableObject {
     @Published private(set) var isCollapsed = false
 
