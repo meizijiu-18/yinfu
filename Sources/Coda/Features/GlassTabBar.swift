@@ -221,25 +221,12 @@ struct IOSMiniPlayerBar: View {
     /// Slide direction for the next track change: true = swiped left (next),
     /// false = swiped right (previous), nil = not a swipe (neutral fade).
     @State private var slideDirection: Bool? = nil
-    /// Width the title/subtitle column actually gets (measured from its
-    /// VStack); the marquee texts scroll only when wider than this.
-    @State private var textAreaWidth: CGFloat = 0
-
     var body: some View {
         playerBarSurface
             // High priority so a recognised drag wins over the track-summary
             // button: a horizontal swipe that changes track must not also
             // open Now Playing. A plain tap (no drag) still reaches the button.
             .highPriorityGesture(expandGesture)
-            // The marquee's available width is measured from the text
-            // column's layout, which differs between the expanded and
-            // minimized presentations. Re-measure on every presentation
-            // change instead of trusting the previous layout's width: a
-            // stale width makes the marquee frame wider than the column
-            // and squeezes the transport buttons out of the capsule.
-            // (perform: form: the bare trailing closure resolves to the
-            // iOS 17-only onChange(of:initial:_:) on the new SDK.)
-            .onChange(of: presentation, perform: { _ in textAreaWidth = 0 })
     }
 
     @ViewBuilder
@@ -316,33 +303,38 @@ struct IOSMiniPlayerBar: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
                 .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
 
-            VStack(alignment: .leading, spacing: 1) {
-                MarqueeText(
-                    text: player.currentTrack?.name ?? String(localized: "未在播放"),
-                    font: .subheadline.weight(.semibold),
-                    color: .primary,
-                    availableWidth: textAreaWidth
-                )
-
-                // The compact inline accessory has room for the title only,
-                // unless the bar opts into the subtitle (Safari-style bar).
-                if !presentation.isInline || showsSubtitle {
+            // The text column's width is measured live by this
+            // GeometryReader in the same layout pass and handed straight
+            // to the marquee texts. There is no @State width to go stale
+            // across presentation changes and nothing to reset to zero:
+            // the column always has its real, positive width, so the
+            // title and subtitle can never collapse to invisible.
+            // (A previous fix reset a @State width to 0 on presentation
+            // change; the re-measurement only fired on a width change,
+            // so the width stayed 0 and the text vanished.)
+            GeometryReader { geo in
+                VStack(alignment: .leading, spacing: 1) {
                     MarqueeText(
-                        text: trackSubtitle,
-                        font: .caption,
-                        color: .secondary,
-                        availableWidth: textAreaWidth
+                        text: player.currentTrack?.name ?? String(localized: "未在播放"),
+                        font: .subheadline.weight(.semibold),
+                        color: .primary,
+                        availableWidth: geo.size.width
                     )
+
+                    // The compact inline accessory has room for the title only,
+                    // unless the bar opts into the subtitle (Safari-style bar).
+                    if !presentation.isInline || showsSubtitle {
+                        MarqueeText(
+                            text: trackSubtitle,
+                            font: .caption,
+                            color: .secondary,
+                            availableWidth: geo.size.width
+                        )
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear { textAreaWidth = geo.size.width }
-                        .onChange(of: geo.size.width) { textAreaWidth = $0 }
-                }
-            )
         }
     }
 
