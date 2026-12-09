@@ -547,10 +547,10 @@ struct MarqueeText: View {
             .frame(width: max(availableWidth, 0), alignment: .leading)
             .clipped()
             .onAppear { restart() }
-            .onChange(of: textWidth) { restart() }
-            .onChange(of: availableWidth) { restart() }
-            .onChange(of: text) { restart() }
-            .onChange(of: reduceMotion) { restart() }
+            .onChange(of: textWidth, perform: { _ in restart() })
+            .onChange(of: availableWidth, perform: { _ in restart() })
+            .onChange(of: text, perform: { _ in restart() })
+            .onChange(of: reduceMotion, perform: { _ in restart() })
             .onDisappear { stop() }
     }
 
