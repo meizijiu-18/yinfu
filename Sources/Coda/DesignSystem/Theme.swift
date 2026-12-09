@@ -155,9 +155,18 @@ enum Theme {
             /// Total height of the Safari-style compact bottom bar (portrait
             /// iPhone): a single pill carrying the mini player.
             static let safariBarHeight: CGFloat = miniPlayerHeight
+            /// Gap between the Safari-style bar and the bottom safe-area
+            /// edge (the Home indicator on modern iPhones). The bar sits
+            /// `safariBottomGap` above the safe area, so it lands at a
+            /// sensible height on every device instead of a fixed offset
+            /// from the physical screen edge.
+            static let safariBottomGap: CGFloat = 12
             /// Clearance needed when the Safari-style bar is shown (single bar).
+            /// The bar top sits at safeAreaBottom + gap + height, and the
+            /// spacer lives inside scroll content (already inset by the safe
+            /// area), so height + gap + breathing room clears it.
             static var safariBarClearance: CGFloat {
-                safariBarHeight + bottomMargin + extraPadding
+                safariBarHeight + safariBottomGap + extraPadding
             }
             static let horizontalMargin: CGFloat = 12
             /// Spacing between mini player and tab bar in customTabInterface.

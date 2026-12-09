@@ -1054,15 +1054,27 @@ public struct IOSMainWindow: View {
                         // no overlay bar: the tab interface itself carries
                         // the bottom bar (native tab bar on iOS 26,
                         // legacyBottomBar below on iOS 16–25).
-                        ZStack {
-                            Color.clear
-                            SafariStyleBottomBar(selection: tabSelection, onReselect: popToRoot,
-                                                 transitionNamespace: nowPlayingTransition)
-                                .frame(maxHeight: .infinity, alignment: .bottom)
-                                .padding(.bottom, Theme.Layout.FloatingChrome.bottomMargin)
-                                .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
+                        //
+                        // The bar's bottom offset adapts to the safe area:
+                        // it sits `safariBottomGap` above the Home-indicator
+                        // edge on modern iPhones, and the same gap above the
+                        // physical bottom edge where there is no indicator —
+                        // instead of a fixed 6pt from the screen edge, which
+                        // left it almost touching the Home indicator.
+                        // The GeometryReader reads the real window safe area
+                        // (it does not ignore it); only the inner stack does,
+                        // so the bar can be laid out against the full screen.
+                        GeometryReader { proxy in
+                            ZStack {
+                                Color.clear
+                                SafariStyleBottomBar(selection: tabSelection, onReselect: popToRoot,
+                                                     transitionNamespace: nowPlayingTransition)
+                                    .frame(maxHeight: .infinity, alignment: .bottom)
+                                    .padding(.bottom, proxy.safeAreaInsets.bottom + Theme.Layout.FloatingChrome.safariBottomGap)
+                                    .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
+                            }
+                            .ignoresSafeArea()
                         }
-                        .ignoresSafeArea()
                     }
                 }
                 .overlay {
@@ -1125,7 +1137,7 @@ public struct IOSMainWindow: View {
             // back into, the middle of the screen.
             .tabBarMinimizeBehavior(settings.bottomBarStyle == .scrollCollapse ? .onScrollDown : .never)
             .contentMargins(.bottom, isPhoneLandscape ? LandscapeChromeBar.height
-                            : (settings.bottomBarStyle == .safari ? SafariStyleBottomBar.height : 0))
+                            : (settings.bottomBarStyle == .safari ? Theme.Layout.FloatingChrome.safariBarClearance : 0))
             .background(NativeTabBarVisibility(
                 hidesBar: settings.bottomBarStyle == .safari ? true : isPhoneLandscape
             ))

@@ -194,6 +194,7 @@ struct IOSMiniPlayerBar: View {
     }
 
     @EnvironmentObject private var player: PlayerService
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let presentation: Presentation
 
     /// When set, a swipe up on the bar invokes this instead of opening Now
@@ -203,10 +204,30 @@ struct IOSMiniPlayerBar: View {
     /// (next track, matching NowPlayingArtworkSwipe) and `false` for a right
     /// swipe (previous track). When nil, horizontal swipes do nothing.
     var onSwipeHorizontal: ((Bool) -> Void)? = nil
+    /// When true, the compact bar shows a small artist/album line under the
+    /// title. The Safari-style bar opts in; the native tab-bar accessory
+    /// (inlineAccessory) keeps its title-only layout.
+    var showsSubtitle: Bool = false
+    /// Called with the pill's upward lift while a Safari swipe-up drag is in
+    /// progress (0 at rest). The Safari-style bar moves the whole pill with
+    /// it; other usages ignore it.
+    var onDragLiftChanged: ((CGFloat) -> Void)? = nil
+
+    /// True once the current touch has moved far enough to count as a swipe
+    /// rather than a tap; a swipe must not also open Now Playing.
+    @State private var swipeRecognized = false
+    /// True once the medium haptic has fired for the current swipe-up drag.
+    @State private var swipeUpHapticFired = false
+    /// Slide direction for the next track change: true = swiped left (next),
+    /// false = swiped right (previous), nil = not a swipe (neutral fade).
+    @State private var slideDirection: Bool? = nil
 
     var body: some View {
         playerBarSurface
-            .simultaneousGesture(expandGesture)
+            // High priority so a recognised drag wins over the track-summary
+            // button: a horizontal swipe that changes track must not also
+            // open Now Playing. A plain tap (no drag) still reaches the button.
+            .highPriorityGesture(expandGesture)
     }
 
     @ViewBuilder
@@ -223,7 +244,7 @@ struct IOSMiniPlayerBar: View {
     // Cover, type, control sizes and spacing follow MeloX's iOS mini player.
     private var content: some View {
         HStack(spacing: presentation.isInline ? 8 : 10) {
-            Button(action: showNowPlaying) {
+            Button(action: trackSummaryTapped) {
                 trackSummary
             }
             .buttonStyle(.plain)
@@ -254,6 +275,18 @@ struct IOSMiniPlayerBar: View {
 
     private var trackSummary: some View {
         HStack(spacing: presentation.isInline ? 8 : 10) {
+            trackInfo
+                .id(player.currentTrack?.id ?? 0)
+                .transition(trackTransition)
+        }
+        .contentShape(Rectangle())
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .animation(.easeInOut(duration: 0.3), value: player.currentTrack?.id ?? 0)
+    }
+
+    private var trackInfo: some View {
+        HStack(spacing: presentation.isInline ? 8 : 10) {
             CachedAsyncImage(url: player.currentTrack?.album.picUrl?.resizedImageURL(128))
                 .frame(
                     width: artworkSize,
@@ -268,9 +301,10 @@ struct IOSMiniPlayerBar: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
 
-                // The compact inline accessory has room for the title only.
-                if !presentation.isInline {
-                    Text(player.currentTrack?.artistNames ?? "Coda")
+                // The compact inline accessory has room for the title only,
+                // unless the bar opts into the subtitle (Safari-style bar).
+                if !presentation.isInline || showsSubtitle {
+                    Text(trackSubtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -278,8 +312,39 @@ struct IOSMiniPlayerBar: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .contentShape(Rectangle())
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Small artist/album line under the title: "歌手 · 专辑" when both are
+    /// known, whichever is known otherwise, "Coda" as the fallback.
+    private var trackSubtitle: String {
+        guard let track = player.currentTrack else { return "Coda" }
+        let artist = track.artistNames
+        let album = track.album.name
+        if !artist.isEmpty && !album.isEmpty { return "\(artist) · \(album)" }
+        if !artist.isEmpty { return artist }
+        if !album.isEmpty { return album }
+        return "Coda"
+    }
+
+    /// How the track info enters/leaves when the track changes. A horizontal
+    /// swipe slides it in from the swipe direction, like Apple Music; any
+    /// other track change (auto-advance, tapping a song) just fades.
+    private var trackTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        switch slideDirection {
+        case true:
+            // Next track: new content slides in from the right, old out to the left.
+            return .asymmetric(
+                insertion: .move(edge: .trailing).combined(with: .opacity),
+                removal: .move(edge: .leading).combined(with: .opacity))
+        case false:
+            // Previous track: new content slides in from the left, old out to the right.
+            return .asymmetric(
+                insertion: .move(edge: .leading).combined(with: .opacity),
+                removal: .move(edge: .trailing).combined(with: .opacity))
+        case nil:
+            return .opacity
+        }
     }
 
     private var artworkSize: CGFloat {
@@ -298,11 +363,67 @@ struct IOSMiniPlayerBar: View {
         return "\(title)，\(artist)"
     }
 
+    /// A tap on the track summary opens Now Playing — unless the touch just
+    /// turned out to be a swipe (the drag gesture marks it first), in which
+    /// case the swipe already did its job and the tap is swallowed.
+    private func trackSummaryTapped() {
+        if swipeRecognized {
+            swipeRecognized = false
+            return
+        }
+        showNowPlaying()
+    }
+
     private var expandGesture: some Gesture {
         DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                let horizontal = value.translation.width
+                let vertical = value.translation.height
+                let isHorizontal = abs(horizontal) > abs(vertical)
+                // Once the finger has clearly moved, this touch is a swipe,
+                // not a tap: the track-summary button must not open Now
+                // Playing when the touch ends.
+                if max(abs(horizontal), abs(vertical)) > 10 {
+                    swipeRecognized = true
+                }
+                // Safari swipe-up is a continuous drag: the haptic fires the
+                // moment the drag crosses the commit threshold (while the
+                // finger is still down), and the pill lifts slightly to
+                // follow the finger. Dragging back below the threshold
+                // re-arms the haptic, so the entry can still be cancelled.
+                if onSwipeUp != nil, !isHorizontal, vertical < 0 {
+                    if vertical < -NowPlayingPresentationMetrics.miniPlayerExpandDistance,
+                       !swipeUpHapticFired {
+                        #if os(iOS)
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        #endif
+                        swipeUpHapticFired = true
+                    } else if vertical > -NowPlayingPresentationMetrics.miniPlayerExpandDistance {
+                        swipeUpHapticFired = false
+                    }
+                    // Damped follow, capped so the pill only lifts a little.
+                    onDragLiftChanged?(max(vertical * 0.35, -20))
+                } else if isHorizontal {
+                    // A drag that turns horizontal is not a swipe-up: drop
+                    // any lift immediately.
+                    onDragLiftChanged?(0)
+                }
+            }
             .onEnded { value in
                 let horizontal = value.translation.width
                 let vertical = value.translation.height
+                // The pill springs back to rest (also on commit; the tab
+                // change makes the offset invisible there).
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    onDragLiftChanged?(0)
+                }
+                swipeUpHapticFired = false
+                // Safety net: clear the swipe flag shortly after the touch
+                // ends, so a later genuine tap is never swallowed (the
+                // button action consumes the flag first when it fires).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    swipeRecognized = false
+                }
                 // A mostly-horizontal swipe changes track, when the bar opts
                 // in (the Safari-style bar). Left is next, right is previous,
                 // matching NowPlayingArtworkSwipe. Thresholds mirror the
@@ -310,11 +431,33 @@ struct IOSMiniPlayerBar: View {
                 if let onSwipeHorizontal, abs(horizontal) > abs(vertical) {
                     if horizontal < -NowPlayingPresentationMetrics.miniPlayerExpandDistance
                         || value.predictedEndTranslation.width < -NowPlayingPresentationMetrics.miniPlayerExpandPrediction {
+                        slideDirection = true
                         onSwipeHorizontal(true)
                     } else if horizontal > NowPlayingPresentationMetrics.miniPlayerExpandDistance
                         || value.predictedEndTranslation.width > NowPlayingPresentationMetrics.miniPlayerExpandPrediction {
+                        slideDirection = false
                         onSwipeHorizontal(false)
                     }
+                    // The slide direction is only for this track change;
+                    // later changes (auto-advance, tapping a song) fade.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        slideDirection = nil
+                    }
+                    return
+                }
+                // Safari swipe-up: commit only if the finger is still past
+                // the threshold when it lifts. If it dragged back towards
+                // the capsule before lifting, the entry is cancelled.
+                if onSwipeUp != nil {
+                    #if os(iOS)
+                    guard NowPlayingPresentationMetrics.shouldExpandFromMiniPlayer(
+                        translation: vertical,
+                        predictedTranslation: value.predictedEndTranslation.height
+                    ) else { return }
+                    #else
+                    guard vertical < -24 || value.predictedEndTranslation.height < -60 else { return }
+                    #endif
+                    onSwipeUp?()
                     return
                 }
                 #if os(iOS)
@@ -325,11 +468,7 @@ struct IOSMiniPlayerBar: View {
                 #else
                 guard vertical < -24 || value.predictedEndTranslation.height < -60 else { return }
                 #endif
-                if let onSwipeUp {
-                    onSwipeUp()
-                } else {
-                    showNowPlaying()
-                }
+                showNowPlaying()
             }
     }
 
@@ -366,24 +505,40 @@ struct SafariStyleBottomBar: View {
     /// Total height: the mini player it carries.
     static let height: CGFloat = Theme.Layout.FloatingChrome.safariBarHeight
 
+    /// Upward lift of the whole pill while a swipe-up drag is in progress.
+    @State private var dragLift: CGFloat = 0
+
     private var settle: Animation {
         reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 0.82)
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        // Three separate glass capsules, like Safari: a small pill for 推荐,
+        // one for the mini player, and a small pill for 音乐库, with gaps
+        // between them. Each capsule carries its own glass material.
+        HStack(spacing: 8) {
             sideButton(tab: .home, icon: "house", title: "推荐")
+                .frame(height: Self.height)
+                .modifier(LegacyTabSurface())
             IOSMiniPlayerBar(
                 presentation: .inlineAccessory,
                 onSwipeUp: swipeUpToExplore,
-                onSwipeHorizontal: swipeTrack
+                onSwipeHorizontal: swipeTrack,
+                showsSubtitle: true,
+                onDragLiftChanged: { lift in
+                    // Follow the finger directly (no animation); the spring
+                    // back to 0 is animated by the gesture's onEnded.
+                    dragLift = reduceMotion ? 0 : lift
+                }
             )
             .nowPlayingTransitionSource(in: transitionNamespace)
+            .frame(height: Self.height)
+            .modifier(LegacyTabSurface())
             sideButton(tab: .library, icon: NavigationSymbol.library, title: "音乐库")
+                .frame(height: Self.height)
+                .modifier(LegacyTabSurface())
         }
-        .padding(.horizontal, 4)
-        .frame(height: Self.height)
-        .modifier(LegacyTabSurface())
+        .offset(y: dragLift)
     }
 
     private func sideButton(tab: IOSTab, icon: String, title: LocalizedStringKey) -> some View {
@@ -412,15 +567,15 @@ struct SafariStyleBottomBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(.horizontal, 8)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// Swipe up on the mini player: a haptic, then open 探索.
+    /// Swipe up on the mini player: open 探索. The haptic already fired in
+    /// the gesture when the drag crossed the commit threshold, so it is not
+    /// fired again here (that would vibrate twice).
     private func swipeUpToExplore() {
         guard selection != .search else { return }
-        #if os(iOS)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        #endif
         withAnimation(settle) { selection = .search }
     }
 
