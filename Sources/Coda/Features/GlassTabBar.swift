@@ -231,6 +231,13 @@ struct IOSMiniPlayerBar: View {
             // button: a horizontal swipe that changes track must not also
             // open Now Playing. A plain tap (no drag) still reaches the button.
             .highPriorityGesture(expandGesture)
+            // The marquee's available width is measured from the text
+            // column's layout, which differs between the expanded and
+            // minimized presentations. Re-measure on every presentation
+            // change instead of trusting the previous layout's width: a
+            // stale width makes the marquee frame wider than the column
+            // and squeezes the transport buttons out of the capsule.
+            .onChange(of: presentation) { textAreaWidth = 0 }
     }
 
     @ViewBuilder
@@ -259,16 +266,25 @@ struct IOSMiniPlayerBar: View {
                                       width: controlSize, tint: PlayerControlAppearance.barTint, height: controlSize, disabled: player.isFMMode,
                                       action: player.previous)
                     .transition(presentation.drawsBackground ? .identity : .opacity)
+                    // The transport buttons must never be squeezed out by
+                    // the text column: give them layout priority so the
+                    // HStack compresses the (flexible) track summary first.
+                    // Without this, a stale marquee width measured in the
+                    // other presentation can push the next button past the
+                    // capsule's right edge after a collapse/expand cycle.
+                    .layoutPriority(1)
             }
 
             PlayerPlayPauseButton(isPlaying: player.isPlaying, isLoading: player.showsPlaybackLoading,
                                   size: controlIconSize, width: controlSize, tint: PlayerControlAppearance.barTint,
                                   height: controlSize, action: player.togglePlayPause)
+                .layoutPriority(1)
 
             if !presentation.isInline {
                 PlayerTransportButton(icon: "forward.fill", label: "下一首", size: controlIconSize,
                                       width: controlSize, tint: PlayerControlAppearance.barTint, height: controlSize, action: player.next)
                     .transition(presentation.drawsBackground ? .identity : .opacity)
+                    .layoutPriority(1)
             }
         }
         .padding(.horizontal, presentation.isInline ? 8 : 12)
