@@ -205,8 +205,8 @@ struct IOSMiniPlayerBar: View {
     /// swipe (previous track). When nil, horizontal swipes do nothing.
     var onSwipeHorizontal: ((Bool) -> Void)? = nil
     /// When true, the compact bar shows a small artist/album line under the
-    /// title. The Safari-style bar opts in; the native tab-bar accessory
-    /// (inlineAccessory) keeps its title-only layout.
+    /// title. The Safari-style bar and the native tab-bar accessory
+    /// (scroll-collapse / original, inline when minimized) both opt in.
     var showsSubtitle: Bool = false
     /// Called with the pill's upward lift while a Safari swipe-up drag is in
     /// progress (0 at rest). The Safari-style bar moves the whole pill with

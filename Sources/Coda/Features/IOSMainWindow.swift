@@ -1781,7 +1781,10 @@ private struct IOSMiniPlayerAccessory: View {
     let transitionNamespace: Namespace.ID
 
     var body: some View {
-        IOSMiniPlayerBar(presentation: presentation)
+        // The minimized (inline) accessory is the small player capsule, so
+        // it gets the artist/album subtitle too, like the Safari-style bar.
+        // The expanded bottom accessory already shows it (it is not inline).
+        IOSMiniPlayerBar(presentation: presentation, showsSubtitle: true)
             .nowPlayingTransitionSource(in: transitionNamespace)
     }
 
