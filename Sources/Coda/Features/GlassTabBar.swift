@@ -237,7 +237,9 @@ struct IOSMiniPlayerBar: View {
             // change instead of trusting the previous layout's width: a
             // stale width makes the marquee frame wider than the column
             // and squeezes the transport buttons out of the capsule.
-            .onChange(of: presentation) { textAreaWidth = 0 }
+            // (perform: form: the bare trailing closure resolves to the
+            // iOS 17-only onChange(of:initial:_:) on the new SDK.)
+            .onChange(of: presentation, perform: { _ in textAreaWidth = 0 })
     }
 
     @ViewBuilder
