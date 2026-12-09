@@ -615,12 +615,15 @@ struct SafariStyleBottomBar: View {
     }
 
     var body: some View {
-        // Three separate glass capsules, like Safari: a small pill for 推荐,
-        // one for the mini player, and a small pill for 音乐库, with gaps
-        // between them. Each capsule carries its own glass material.
-        HStack(spacing: 8) {
+        // Three separate glass elements, measured from Apple Music's
+        // collapsed bar: two 49pt round buttons (推荐 / 音乐库) flanking
+        // a 49pt-tall mini-player capsule, 13pt gaps between them, the
+        // middle capsule taking the remaining width as the dominant
+        // element. Each element carries its own glass material.
+        HStack(spacing: 13) {
             sideButton(tab: .home, icon: "house", title: "推荐")
-                .frame(height: Self.height)
+                .frame(width: Theme.Layout.FloatingChrome.safariSideButtonDiameter,
+                       height: Theme.Layout.FloatingChrome.safariSideButtonDiameter)
                 .modifier(LegacyTabSurface())
             IOSMiniPlayerBar(
                 presentation: .inlineAccessory,
@@ -637,15 +640,16 @@ struct SafariStyleBottomBar: View {
             .frame(height: Self.height)
             .modifier(LegacyTabSurface())
             sideButton(tab: .library, icon: NavigationSymbol.library, title: "音乐库")
-                .frame(height: Self.height)
+                .frame(width: Theme.Layout.FloatingChrome.safariSideButtonDiameter,
+                       height: Theme.Layout.FloatingChrome.safariSideButtonDiameter)
                 .modifier(LegacyTabSurface())
         }
         .offset(y: dragLift)
     }
 
-    /// A round glass button (52pt, icon only, no label underneath), like
-    /// Safari's separate bottom-bar buttons. The Capsule glass surface on
-    /// a square frame renders as a circle.
+    /// A round glass button (49pt, icon only, no label underneath), the
+    /// same height as the middle capsule, like Apple Music's collapsed
+    /// bar. The Capsule glass surface on a square frame renders as a circle.
     private func sideButton(tab: IOSTab, icon: String, title: LocalizedStringKey) -> some View {
         let isSelected = selection == tab
         return Button {
@@ -654,17 +658,18 @@ struct SafariStyleBottomBar: View {
         } label: {
             Group {
                 if icon == NavigationSymbol.library {
-                    LibraryStackIcon().frame(width: 22, height: 22)
+                    LibraryStackIcon().frame(width: 20, height: 20)
                 } else {
                     Image(systemName: icon)
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .symbolVariant(.fill)
                 }
             }
             .foregroundStyle(isSelected
                              ? AnyShapeStyle(Theme.accent)
                              : AnyShapeStyle(Color.primary.opacity(0.8)))
-            .frame(width: 52, height: 52)
+            .frame(width: Theme.Layout.FloatingChrome.safariSideButtonDiameter,
+                   height: Theme.Layout.FloatingChrome.safariSideButtonDiameter)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)

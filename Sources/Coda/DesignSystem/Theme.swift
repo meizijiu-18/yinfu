@@ -153,14 +153,28 @@ enum Theme {
             /// Total height of legacy mini player bar: 44pt button + 2 * 4pt vertical padding.
             static let miniPlayerHeight: CGFloat = 52
             /// Total height of the Safari-style compact bottom bar (portrait
-            /// iPhone): a single pill carrying the mini player.
-            static let safariBarHeight: CGFloat = miniPlayerHeight
+            /// iPhone), measured from Apple Music's collapsed bar: the
+            /// mini-player capsule is 49pt tall (not the 52pt legacy
+            /// mini player height).
+            static let safariBarHeight: CGFloat = 49
+            /// Diameter of the two round side buttons (推荐 / 音乐库), also
+            /// measured from Apple Music's collapsed bar: the circles are
+            /// the same height as the middle capsule, 49pt.
+            static let safariSideButtonDiameter: CGFloat = 49
+            /// Horizontal margin of the whole Safari-style bar row, measured
+            /// from Apple Music's collapsed bar (~27pt on each side). Kept
+            /// separate from `horizontalMargin` (12pt), which the legacy
+            /// bottom bar still uses.
+            static let safariHorizontalMargin: CGFloat = 27
             /// Gap between the Safari-style bar and the bottom safe-area
-            /// edge (the Home indicator on modern iPhones). The bar sits
-            /// `safariBottomGap` above the safe area, so it lands at a
-            /// sensible height on every device instead of a fixed offset
-            /// from the physical screen edge.
-            static let safariBottomGap: CGFloat = 6
+            /// edge. Apple Music's collapsed bar sits 28pt above the
+            /// physical screen bottom, which on a Face ID iPhone (34pt
+            /// bottom safe area) is 6pt *below* the safe-area edge, so
+            /// this gap is -6. The call site clamps the resulting bottom
+            /// padding to at least 8pt above the physical bottom edge, so
+            /// the bar never clips below the screen on devices without a
+            /// Home indicator.
+            static let safariBottomGap: CGFloat = -6
             /// Clearance needed when the Safari-style bar is shown (single bar).
             /// The bar top sits at safeAreaBottom + gap + height, and the
             /// spacer lives inside scroll content (already inset by the safe

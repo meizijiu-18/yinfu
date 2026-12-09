@@ -1056,12 +1056,14 @@ public struct IOSMainWindow: View {
                         // the bottom bar (native tab bar on iOS 26,
                         // legacyBottomBar below on iOS 16–25).
                         //
-                        // The bar's bottom offset adapts to the safe area:
-                        // it sits `safariBottomGap` above the Home-indicator
-                        // edge on modern iPhones, and the same gap above the
-                        // physical bottom edge where there is no indicator —
-                        // instead of a fixed 6pt from the screen edge, which
-                        // left it almost touching the Home indicator.
+                        // The bar's bottom offset follows Apple Music's
+                        // collapsed bar: its bottom edge sits 28pt above the
+                        // physical screen bottom, which on a Face ID iPhone
+                        // (34pt bottom safe area) is 6pt below the
+                        // safe-area edge (`safariBottomGap` is -6). The
+                        // padding is clamped to at least 8pt above the
+                        // physical bottom edge so the bar never clips below
+                        // the screen on devices without a Home indicator.
                         // The GeometryReader reads the real window safe area
                         // (it does not ignore it); only the inner stack does,
                         // so the bar can be laid out against the full screen.
@@ -1071,8 +1073,8 @@ public struct IOSMainWindow: View {
                                 SafariStyleBottomBar(selection: tabSelection, onReselect: popToRoot,
                                                      transitionNamespace: nowPlayingTransition)
                                     .frame(maxHeight: .infinity, alignment: .bottom)
-                                    .padding(.bottom, proxy.safeAreaInsets.bottom + Theme.Layout.FloatingChrome.safariBottomGap)
-                                    .padding(.horizontal, Theme.Layout.FloatingChrome.horizontalMargin)
+                                    .padding(.bottom, max(proxy.safeAreaInsets.bottom + Theme.Layout.FloatingChrome.safariBottomGap, 8))
+                                    .padding(.horizontal, Theme.Layout.FloatingChrome.safariHorizontalMargin)
                             }
                             .ignoresSafeArea()
                         }
