@@ -1047,8 +1047,9 @@ public struct IOSMainWindow: View {
                         }
                         .ignoresSafeArea()
                     } else if settings.bottomBarStyle == .safari {
-                        // Portrait keeps the Safari-style compact bar: a single
-                        // small pill with 推荐, the mini player, and 音乐库.
+                        // Portrait keeps the Safari-style compact bar: two
+                        // round buttons (推荐, 音乐库) and the mini player
+                        // capsule in between.
                         // Above Cover Flow for the same reason as the
                         // landscape bar. With the other styles, portrait has
                         // no overlay bar: the tab interface itself carries
@@ -1699,15 +1700,37 @@ private struct NativeTabBarVisibility: UIViewRepresentable {
 
     final class Probe: UIView {
         var hidesBar = false
+        /// Remaining main-loop retries for the cold-launch case, where the
+        /// tab bar controller is not in the hierarchy on the first attempt.
+        private var retriesLeft = 10
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             apply()
         }
 
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // The tab bar controller only joins the hierarchy during the
+            // first layout pass, and SwiftUI can re-show the tab bar on
+            // later updates: re-apply on every layout so the hide lands
+            // from the first frame and stays hidden. Once hidden, apply()
+            // is a no-op, so this cannot loop.
+            apply()
+        }
+
         func apply() {
             guard let root = window?.rootViewController,
-                  let tabs = Self.tabBarController(in: root) else { return }
+                  let tabs = Self.tabBarController(in: root) else {
+                // Tab bar controller not in the hierarchy yet (cold launch):
+                // try again on the next run loop, a bounded number of times.
+                // Layout passes also retry, so this is only a safety net.
+                guard retriesLeft > 0 else { return }
+                retriesLeft -= 1
+                DispatchQueue.main.async { [weak self] in self?.apply() }
+                return
+            }
+            retriesLeft = 10
             if tabs.isTabBarHidden != hidesBar { tabs.setTabBarHidden(hidesBar, animated: false) }
         }
 

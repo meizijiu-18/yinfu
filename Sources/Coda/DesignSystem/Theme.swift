@@ -160,7 +160,7 @@ enum Theme {
             /// `safariBottomGap` above the safe area, so it lands at a
             /// sensible height on every device instead of a fixed offset
             /// from the physical screen edge.
-            static let safariBottomGap: CGFloat = 12
+            static let safariBottomGap: CGFloat = 6
             /// Clearance needed when the Safari-style bar is shown (single bar).
             /// The bar top sits at safeAreaBottom + gap + height, and the
             /// spacer lives inside scroll content (already inset by the safe

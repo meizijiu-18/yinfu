@@ -221,6 +221,9 @@ struct IOSMiniPlayerBar: View {
     /// Slide direction for the next track change: true = swiped left (next),
     /// false = swiped right (previous), nil = not a swipe (neutral fade).
     @State private var slideDirection: Bool? = nil
+    /// Width the title/subtitle column actually gets (measured from its
+    /// VStack); the marquee texts scroll only when wider than this.
+    @State private var textAreaWidth: CGFloat = 0
 
     var body: some View {
         playerBarSurface
@@ -296,21 +299,32 @@ struct IOSMiniPlayerBar: View {
                 .shadow(color: .black.opacity(0.15), radius: 4, y: 1)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(player.currentTrack?.name ?? String(localized: "未在播放"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                MarqueeText(
+                    text: player.currentTrack?.name ?? String(localized: "未在播放"),
+                    font: .subheadline.weight(.semibold),
+                    color: .primary,
+                    availableWidth: textAreaWidth
+                )
 
                 // The compact inline accessory has room for the title only,
                 // unless the bar opts into the subtitle (Safari-style bar).
                 if !presentation.isInline || showsSubtitle {
-                    Text(trackSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    MarqueeText(
+                        text: trackSubtitle,
+                        font: .caption,
+                        color: .secondary,
+                        availableWidth: textAreaWidth
+                    )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { textAreaWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { textAreaWidth = $0 }
+                }
+            )
         }
     }
 
@@ -489,11 +503,99 @@ struct IOSMiniPlayerBar: View {
     }
 }
 
-/// The iPhone portrait bottom bar, styled after Safari's compact tab bar: a
-/// single small pill that stays collapsed, holding a 推荐 button on the left,
-/// the mini player in the middle, and a 音乐库 button on the right. The 探索
-/// tab has no button here; swipe up on the mini player to open it (with a
-/// haptic), and swipe left/right on it for next/previous track.
+/// A single-line text that scrolls horizontally (marquee) when it is too
+/// long to fit its available width, and stays still when it fits. The scroll
+/// pauses briefly at each end before reversing, and restarts from the start
+/// when the text changes. With Reduce Motion on, it never scrolls.
+///
+/// The offset animation is driven by this view's own task, independent of
+/// the track-change slide transition on the enclosing mini player, so the
+/// two do not interfere: a track change replaces this view (fresh offset 0)
+/// while the slide transition moves the whole track info.
+struct MarqueeText: View {
+    let text: String
+    let font: Font
+    let color: Color
+    /// Width the text may occupy; measured by the parent.
+    let availableWidth: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var textWidth: CGFloat = 0
+    @State private var offset: CGFloat = 0
+    @State private var scrollTask: Task<Void, Never>? = nil
+
+    private var needsScroll: Bool {
+        !reduceMotion && availableWidth > 0 && textWidth > availableWidth + 1
+    }
+
+    var body: some View {
+        Text(text)
+            .font(font)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .offset(x: offset)
+            .background(
+                GeometryReader { textGeo in
+                    Color.clear
+                        .onAppear { textWidth = textGeo.size.width }
+                        .onChange(of: textGeo.size.width) { textWidth = $0 }
+                }
+            )
+            // Constrain to the available width and clip the overflow; the
+            // offset then slides the text inside this window.
+            .frame(width: max(availableWidth, 0), alignment: .leading)
+            .clipped()
+            .onAppear { restart() }
+            .onChange(of: textWidth) { restart() }
+            .onChange(of: availableWidth) { restart() }
+            .onChange(of: text) { restart() }
+            .onChange(of: reduceMotion) { restart() }
+            .onDisappear { stop() }
+    }
+
+    private func stop() {
+        scrollTask?.cancel()
+        scrollTask = nil
+    }
+
+    private func restart() {
+        stop()
+        offset = 0
+        guard needsScroll else { return }
+        scrollTask = Task { await runLoop() }
+    }
+
+    /// Pause at the start, scroll to the end, pause, scroll back, repeat.
+    /// Speed is about 30pt per second so long titles stay readable.
+    private func runLoop() async {
+        let overflow = textWidth - availableWidth
+        guard overflow > 0 else { return }
+        let duration = max(2.0, overflow / 30.0)
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                withAnimation(.linear(duration: duration)) { offset = -overflow }
+            }
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                withAnimation(.linear(duration: duration)) { offset = 0 }
+            }
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+        }
+    }
+}
+
+/// The iPhone portrait bottom bar, styled after Safari's compact tab bar:
+/// three separate floating elements — a round glass button for 推荐 on the
+/// left, the mini player capsule in the middle, and a round glass button
+/// for 音乐库 on the right. The 探索 tab has no button here; swipe up on
+/// the mini player to open it (with a haptic), and swipe left/right on it
+/// for next/previous track.
 struct SafariStyleBottomBar: View {
     @Binding var selection: IOSTab
     var onReselect: (IOSTab) -> Void = { _ in }
@@ -541,33 +643,32 @@ struct SafariStyleBottomBar: View {
         .offset(y: dragLift)
     }
 
+    /// A round glass button (52pt, icon only, no label underneath), like
+    /// Safari's separate bottom-bar buttons. The Capsule glass surface on
+    /// a square frame renders as a circle.
     private func sideButton(tab: IOSTab, icon: String, title: LocalizedStringKey) -> some View {
         let isSelected = selection == tab
         return Button {
             if selection == tab { onReselect(tab) }
             else { withAnimation(settle) { selection = tab } }
         } label: {
-            VStack(spacing: 3) {
-                Group {
-                    if icon == NavigationSymbol.library {
-                        LibraryStackIcon().frame(width: 22, height: 22)
-                    } else {
-                        Image(systemName: icon)
-                            .font(.system(size: 20, weight: .semibold))
-                            .symbolVariant(.fill)
-                    }
+            Group {
+                if icon == NavigationSymbol.library {
+                    LibraryStackIcon().frame(width: 22, height: 22)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 22, weight: .semibold))
+                        .symbolVariant(.fill)
                 }
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
             }
             .foregroundStyle(isSelected
                              ? AnyShapeStyle(Theme.accent)
                              : AnyShapeStyle(Color.primary.opacity(0.8)))
-            .frame(width: 52)
-            .contentShape(Rectangle())
+            .frame(width: 52, height: 52)
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 8)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
